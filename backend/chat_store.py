@@ -1,0 +1,140 @@
+"""Read and save chat sessions: the FastAPI routes and the Gradio UI both use this."""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import select
+
+from backend.database import ChatSession, SessionLocal
+
+NEW_CHAT_TITLE = "New chat"
+TITLE_LENGTH = 60
+MAX_SESSIONS = 100
+
+
+class ChatStore:
+    """
+    Chat sessions in MySQL, always scoped to one user, so a user only sees and
+    changes their own chats. Like chat_memory.py in Crema, but with an explicit
+    "new chat" record and a title.
+    """
+
+    def create_session(self, user: str) -> ChatSession:
+        """
+        Create an empty chat session.
+
+        Parameters:
+            user (str, required): The owner.
+
+        Returns:
+            ChatSession: The new record, with no messages yet.
+        """
+        now = datetime.now()
+        chat = ChatSession(
+            id=f"chat-{uuid.uuid4().hex}",
+            user=user,
+            title=NEW_CHAT_TITLE,
+            session_started=now,
+            updated_at=now,
+            chat_memory=[],
+        )
+        with SessionLocal.begin() as db:
+            db.add(chat)
+        return chat
+
+    def list_sessions(self, user: str) -> list[ChatSession]:
+        """
+        The user's chats, most recently used first.
+
+        Parameters:
+            user (str, required): The owner.
+
+        Returns:
+            list[ChatSession]: At most MAX_SESSIONS chats.
+        """
+        query = (
+            select(ChatSession)
+            .where(ChatSession.user == user)
+            .order_by(ChatSession.updated_at.desc())
+            .limit(MAX_SESSIONS)
+        )
+        with SessionLocal() as db:
+            return list(db.scalars(query))
+
+    def get_session(self, session_id: str, user: str) -> ChatSession | None:
+        """
+        One chat, only when it belongs to the user.
+
+        Parameters:
+            session_id (str, required): The chat id.
+            user (str, required): The owner.
+
+        Returns:
+            ChatSession | None: The chat, or None when it does not exist or is someone else's.
+        """
+        with SessionLocal() as db:
+            chat = db.get(ChatSession, session_id)
+        return chat if chat and chat.user == user else None
+
+    def latest_session(self, user: str) -> ChatSession | None:
+        """
+        The chat the user used last, to continue where they left off.
+
+        Parameters:
+            user (str, required): The owner.
+
+        Returns:
+            ChatSession | None: The chat, or None when the user has no chats.
+        """
+        sessions = self.list_sessions(user)
+        return sessions[0] if sessions else None
+
+    def add_exchange(self, session_id: str, user: str, question: str, answer: str) -> ChatSession:
+        """
+        Save one question and its answer to the chat. The first question becomes
+        the chat's title.
+
+        Parameters:
+            session_id (str, required): The chat id.
+            user (str, required): The owner.
+            question (str, required): The user's message.
+            answer (str, required): The assistant's reply.
+
+        Returns:
+            ChatSession: The updated chat.
+
+        Raises:
+            LookupError: When the chat does not exist or belongs to another user.
+        """
+        with SessionLocal.begin() as db:
+            # FOR UPDATE: two tabs on the same chat must not overwrite each other's messages.
+            chat = db.get(ChatSession, session_id, with_for_update=True)
+            if not chat or chat.user != user:
+                raise LookupError(f"Chat {session_id} not found")
+
+            # A new list (not .append) so SQLAlchemy sees that the JSON column changed.
+            chat.chat_memory = [
+                *chat.chat_memory,
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": answer},
+            ]
+            if chat.title == NEW_CHAT_TITLE:
+                chat.title = self.__make_title(question)
+            chat.updated_at = datetime.now()
+        return chat
+
+    def __make_title(self, question: str) -> str:
+        """
+        A short chat title from the first question, on one line.
+
+        Parameters:
+            question (str, required): The user's first message.
+
+        Returns:
+            str: At most TITLE_LENGTH characters, for example "How do I create a Sales Or…".
+        """
+        title = " ".join(question.split())
+        return title if len(title) <= TITLE_LENGTH else f"{title[: TITLE_LENGTH - 1]}…"
+
+
+chat_store = ChatStore()
