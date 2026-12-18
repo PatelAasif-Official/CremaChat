@@ -6,6 +6,7 @@ from openai import APIConnectionError, APIStatusError
 from backend.chat_store import chat_store
 from backend.llm import assistant
 from backend.providers import registry
+from backend.user_store import user_store
 from frontend import CHAT_PATH
 
 GREETING = """### ☕ Hi, I'm Crema.
@@ -76,9 +77,13 @@ class ChatPage:
             request (gr.Request, required): Passed by Gradio; gives the logged-in user.
 
         Returns:
-            str: Markdown, for example "Logged in as **asif**".
+            str: Markdown, for example "Logged in as **Asif Patel** (asif)".
         """
-        return f"Logged in as **{self.__user(request)}**"
+        username = self.__user(request)
+        account = user_store.get_user(username)
+        if not account or account.full_name == username:
+            return f"Logged in as **{username}**"
+        return f"Logged in as **{account.full_name}** ({username})"
 
     def open_last_chat(self, request: gr.Request):
         """

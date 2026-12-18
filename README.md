@@ -28,9 +28,10 @@ Anthropic).
   hidden.
 - **Sign up, log in, log out:** each user has an account, and sees only their own
   chats.
-  - The sign-up page (`/signup`) creates an account.
+  - The sign-up page (`/signup`) creates an account: first name, last name
+    (optional), user name and password.
   - The chat page shows a login page first, with a link to the sign-up page.
-  - The **Log out** button is in the list on the right, under your user name.
+  - The **Log out** button is in the list on the right, under your name.
   - The REST API uses JWT access tokens.
 - **REST API** (`/api`, documented at `/docs`): create an account, log in, list
   providers, create and open chats, and send messages.
@@ -65,8 +66,9 @@ uv run uvicorn crema_chat:app --reload --port 8100 --timeout-graceful-shutdown 3
 Open http://127.0.0.1:8100/chat. On the login page, click **Sign up** to create your
 account (or open http://127.0.0.1:8100/signup), then log in.
 
-- On the first start, the app creates the SQLite file `crema_chat.db` in the project
-  folder, and the `users` and `chat_sessions` tables in it.
+- On each start, the app runs the database migrations that are new (see
+  [Migrations](#migrations)). On the first start, this creates the SQLite file
+  `crema_chat.db` in the project folder, with the `users` and `chat_sessions` tables.
 - `--timeout-graceful-shutdown 3` stops a reload from hanging while a chat tab is open.
 - Port 8100 keeps the app clear of the Frappe bench, which uses port 8000.
 - `--reload` restarts the server when a `.py` file changes. After you change `.env`,
@@ -114,10 +116,37 @@ is lost on each restart. Use a PostgreSQL server there:
    its connection string.
 2. Set `DATABASE_URL` to the connection string: in `.env` on your computer, or in the
    environment variables of the host. Do not commit it; it contains the password.
-3. Start the app. It creates the `users` and `chat_sessions` tables.
+3. Start the app. It creates the tables (see [Migrations](#migrations)).
 
 The app does not copy data between SQLite and PostgreSQL. A new database starts with
 no accounts and no chats.
+
+### Migrations
+
+A migration is a file in `migrations/versions` that changes the layout of the
+database, for example adds a column. [Alembic](https://alembic.sqlalchemy.org) runs
+them, and keeps the number of the last one in the table `alembic_version`.
+
+- On each start, the app runs the migrations that the database does not have yet. A
+  new database gets all of them. You do not have to run a command.
+- A database from before the migrations (version 0.3.2 or older) is brought up to
+  date on the first start. Its accounts and chats are kept.
+
+| Migration | Does |
+| --- | --- |
+| `0001_create_tables.py` | Creates `users` and `chat_sessions`, when they do not exist. |
+| `0002_add_user_names.py` | Adds `first_name` and `last_name` to `users`. |
+
+To change a table:
+
+1. Change the class in `backend/database.py`.
+2. Create the migration file, and check what it does:
+   ```bash
+   uv run alembic revision --autogenerate -m "add a column"
+   ```
+3. Start the app, or run `uv run alembic upgrade head`.
+
+To undo the last migration, run `uv run alembic downgrade -1`.
 
 ### Tables
 
@@ -128,6 +157,8 @@ Table `users`:
 | `username` | text | The user name: 3 to 40 of `a-z 0-9 _ . -`. |
 | `password_hash` | text | The scrypt hash of the password, with its salt. The password itself is not stored. |
 | `created_at` | datetime | When the account was created. |
+| `first_name` | text | The first name. Empty for accounts from before version 0.4.0. |
+| `last_name` | text | The last name. Can be empty. |
 
 Table `chat_sessions`:
 
@@ -162,8 +193,10 @@ another user gives 404.
 
 ### Log in
 
-`register` takes JSON: `{"username": "asif", "password": "..."}`. The password must have
-8 to 128 characters. A user name that is taken gives 409.
+`register` takes JSON:
+`{"first_name": "Asif", "last_name": "Patel", "username": "asif", "password": "..."}`.
+`last_name` is optional. The password must have 8 to 128 characters. A user name that
+is taken gives 409.
 
 `login` takes form fields, not JSON, as in the OAuth2 password flow:
 
@@ -205,6 +238,9 @@ backend/llm.py             Calls the model and streams the reply
 backend/api.py             REST API routes for chats
 frontend/crema_chat.py     The Gradio chat page and its styles
 frontend/signup.py         The Gradio sign-up page
+alembic.ini                Alembic settings
+migrations/env.py          Runs the migrations on the app's database
+migrations/versions/       The migrations, in order
 ```
 
 ## Troubleshooting

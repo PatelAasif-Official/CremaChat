@@ -12,6 +12,13 @@ Your chats are saved under this account."""
 
 USERNAME_RULE = "3 to 40 of: a-z 0-9 _ . -"
 PASSWORD_RULE = "8 to 128 characters"
+# What to tell the user for each field of RegisterIn that is wrong, in the order of the form.
+FIELD_PROBLEMS = {
+    "first_name": "First name: 1 to 60 characters.",
+    "last_name": "Last name: at most 60 characters.",
+    "username": f"User name: {USERNAME_RULE}.",
+    "password": f"Password: {PASSWORD_RULE}.",
+}
 
 # Keep the form narrow and in the middle of the page, and hide Gradio's footer.
 SIGNUP_CSS = """
@@ -28,7 +35,8 @@ class SignupPage:
 
     def build(self) -> gr.Blocks:
         """
-        Build the page: user name, password twice, Sign up, and a button to the login.
+        Build the page: first and last name, user name, password twice, Sign up, and
+        a button to the login.
 
         Returns:
             gr.Blocks: The page, ready for gr.mount_gradio_app().
@@ -36,14 +44,17 @@ class SignupPage:
         with gr.Blocks(title="CremaChat: sign up") as page:
             with gr.Column(elem_classes="signup-box"):
                 gr.Markdown(SIGNUP_INTRO)
-                username = gr.Textbox(label="User name", info=USERNAME_RULE, max_length=40, autofocus=True)
+                with gr.Row():
+                    first_name = gr.Textbox(label="First name", max_length=60, autofocus=True)
+                    last_name = gr.Textbox(label="Last name", info="Optional", max_length=60)
+                username = gr.Textbox(label="User name", info=USERNAME_RULE, max_length=40)
                 password = gr.Textbox(label="Password", info=PASSWORD_RULE, type="password", max_length=128)
                 confirm = gr.Textbox(label="Password again", type="password", max_length=128)
                 sign_up = gr.Button("Sign up", variant="primary")
                 result = gr.Markdown()
                 gr.Button("I have an account: log in", link=CHAT_PATH)
 
-            fields = [username, password, confirm]
+            fields = [first_name, last_name, username, password, confirm]
             gr.on(
                 [sign_up.click, confirm.submit],
                 self.sign_up,
@@ -52,54 +63,53 @@ class SignupPage:
             )
         return page
 
-    def sign_up(self, username: str, password: str, confirm: str):
+    def sign_up(self, first_name: str, last_name: str, username: str, password: str, confirm: str):
         """
         Create the account. On a problem, show a warning and keep what the user typed.
 
         Parameters:
+            first_name (str, required): The first name box.
+            last_name (str, required): The last name box; can be empty.
             username (str, required): The user name box.
             password (str, required): The password box.
             confirm (str, required): The second password box.
 
         Returns:
-            tuple: Updates for (user name, password, password again, result message).
+            tuple: Updates for (first name, last name, user name, password, password
+            again, result message).
         """
-        problem = self.__problem(username, password, confirm)
-        if problem:
-            gr.Warning(problem)
-            return gr.skip(), gr.skip(), gr.skip(), ""
+        keep_form = (gr.skip(),) * 5 + ("",)
+        if password != confirm:
+            gr.Warning("The two passwords are not the same.")
+            return keep_form
 
         try:
-            user_store.create_user(username, password)
+            # The same rules as POST /api/auth/register; also removes spaces around the names.
+            account = RegisterIn(first_name=first_name, last_name=last_name, username=username, password=password)
+        except ValidationError as error:
+            gr.Warning(self.__first_problem(error))
+            return keep_form
+
+        try:
+            user_store.create_user(account.username, account.password, account.first_name, account.last_name)
         except UsernameTaken:
             gr.Warning("This user name is taken. Somebody had the same great idea.")
-            return gr.skip(), gr.skip(), gr.skip(), ""
+            return keep_form
 
-        return "", "", "", f"Account **{username}** is ready. [Log in]({CHAT_PATH}) to start chatting."
+        return "", "", "", "", "", f"Account **{account.username}** is ready. [Log in]({CHAT_PATH}) to start chatting."
 
-    def __problem(self, username: str, password: str, confirm: str) -> str:
+    def __first_problem(self, error: ValidationError) -> str:
         """
-        Check the form with the same rules as POST /api/auth/register.
+        The message for the first wrong field, in the order of the form.
 
         Parameters:
-            username (str, required): The user name box.
-            password (str, required): The password box.
-            confirm (str, required): The second password box.
+            error (ValidationError, required): What RegisterIn found wrong.
 
         Returns:
-            str: What is wrong, or "" when the form is good.
+            str: For example "First name: 1 to 60 characters."
         """
-        if password != confirm:
-            return "The two passwords are not the same."
-
-        try:
-            RegisterIn(username=username, password=password)
-        except ValidationError as error:
-            wrong_fields = {item["loc"][0] for item in error.errors()}
-            if "username" in wrong_fields:
-                return f"User name: {USERNAME_RULE}."
-            return f"Password: {PASSWORD_RULE}."
-        return ""
+        wrong_fields = {item["loc"][0] for item in error.errors()}
+        return next(message for field, message in FIELD_PROBLEMS.items() if field in wrong_fields)
 
 
 signup_page = SignupPage().build()

@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.config import settings
 from backend.security import token_service
@@ -19,6 +19,10 @@ bearer_token = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 class RegisterIn(BaseModel):
     """A new account."""
 
+    # strip_whitespace: spaces around a name are removed before its length is checked.
+    # The password is not stripped; it can start or end with a space.
+    first_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    last_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] = ""
     username: str = Field(pattern=r"^[a-z0-9_.-]{3,40}$", description="3 to 40 of: a-z 0-9 _ . -")
     password: str = Field(min_length=8, max_length=128)
 
@@ -30,6 +34,8 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     username: str
+    first_name: str
+    last_name: str
     created_at: datetime
 
 
@@ -67,14 +73,17 @@ def register(body: RegisterIn):
     Endpoint: POST /api/auth/register
 
     Parameters:
-        body (RegisterIn, required): {"username": "asif", "password": "..."}.
+        body (RegisterIn, required): {"first_name": "Asif", "last_name": "Patel",
+            "username": "asif", "password": "..."}.
+            first_name: 1 to 60 characters; last_name: optional, at most 60;
             username: 3 to 40 of a-z 0-9 _ . -; password: 8 to 128 characters.
 
     Returns:
-        UserOut: {"username", "created_at"}. 409 when the user name is taken.
+        UserOut: {"username", "first_name", "last_name", "created_at"}. 409 when the
+        user name is taken.
     """
     try:
-        return user_store.create_user(body.username, body.password)
+        return user_store.create_user(body.username, body.password, body.first_name, body.last_name)
     except UsernameTaken as error:
         raise HTTPException(409, "This user name is taken.") from error
 
@@ -114,6 +123,6 @@ def me(username: Annotated[str, Depends(current_user)]):
         username (str, required): Set by FastAPI from the token.
 
     Returns:
-        UserOut: {"username", "created_at"}.
+        UserOut: {"username", "first_name", "last_name", "created_at"}.
     """
     return user_store.get_user(username)
