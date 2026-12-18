@@ -6,7 +6,7 @@ from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
 
-from backend.prompts import HYD_SNARKY_PROMPT
+from backend.prompts import HYD_SNARKY_PROMPT, SNARKY_PROMPT
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,7 +44,7 @@ class Settings(BaseSettings):
 
     # The Crema personality; set SYSTEM_PROMPT in .env to replace it. HYD_SNARKY_PROMPT is
     # here for testing; to go back, use SNARKY_PROMPT from backend/prompts.py.
-    system_prompt: str = HYD_SNARKY_PROMPT
+    system_prompt: str = SNARKY_PROMPT
     # How many earlier messages go to the model with each new message.
     max_history: int = 20
 
