@@ -5,7 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import select
 
-from backend.database import ChatSession, SessionLocal
+from backend.database import ChatSession, SessionLocal, lock_for_write
 
 NEW_CHAT_TITLE = "New chat"
 TITLE_LENGTH = 60
@@ -14,7 +14,7 @@ MAX_SESSIONS = 100
 
 class ChatStore:
     """
-    Chat sessions in MySQL, always scoped to one user, so a user only sees and
+    Chat sessions in SQLite, always scoped to one user, so a user only sees and
     changes their own chats. Like chat_memory.py in Crema, but with an explicit
     "new chat" record and a title.
     """
@@ -107,8 +107,9 @@ class ChatStore:
             LookupError: When the chat does not exist or belongs to another user.
         """
         with SessionLocal.begin() as db:
-            # FOR UPDATE: two tabs on the same chat must not overwrite each other's messages.
-            chat = db.get(ChatSession, session_id, with_for_update=True)
+            # Two tabs on the same chat must not overwrite each other's messages.
+            lock_for_write(db)
+            chat = db.get(ChatSession, session_id)
             if not chat or chat.user != user:
                 raise LookupError(f"Chat {session_id} not found")
 

@@ -1,17 +1,20 @@
-"""REST API for chat sessions, under /api. See /docs for the interactive docs."""
+"""REST API for chat sessions, under /api. Each route needs a login token. See /docs."""
 
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from openai import APIConnectionError, APIStatusError
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.auth_api import current_user
 from backend.chat_store import chat_store
-from backend.config import settings
 from backend.llm import assistant
 from backend.providers import registry
 
 router = APIRouter(prefix="/api", tags=["Chat Sessions"])
+# The logged-in user of a request; 401 without a valid token.
+CurrentUser = Annotated[str, Depends(current_user)]
 
 
 class SessionSummary(BaseModel):
@@ -55,11 +58,14 @@ class ReplyOut(BaseModel):
 
 
 @router.get("/providers", response_model=list[ProviderOut])
-def list_providers():
+def list_providers(user: CurrentUser):
     """
     List the LLM providers set up in .env, and each one's default model.
 
     Endpoint: GET /api/providers
+
+    Parameters:
+        user (str, required): Set by FastAPI from the login token.
 
     Returns:
         list[ProviderOut]: [{"name", "default_model"}]
@@ -68,33 +74,39 @@ def list_providers():
 
 
 @router.get("/sessions", response_model=list[SessionSummary])
-def list_sessions():
+def list_sessions(user: CurrentUser):
     """
     List the user's chat sessions, most recently used first.
 
     Endpoint: GET /api/sessions
 
+    Parameters:
+        user (str, required): Set by FastAPI from the login token.
+
     Returns:
         list[SessionSummary]: [{"id", "title", "updated_at"}]
     """
-    return chat_store.list_sessions(settings.default_user)
+    return chat_store.list_sessions(user)
 
 
 @router.post("/sessions", response_model=SessionDetail, status_code=201)
-def create_session():
+def create_session(user: CurrentUser):
     """
     Start a new chat: creates an empty record in chat_sessions.
 
     Endpoint: POST /api/sessions
 
+    Parameters:
+        user (str, required): Set by FastAPI from the login token.
+
     Returns:
         SessionDetail: The new chat, with no messages.
     """
-    return __to_detail(chat_store.create_session(settings.default_user))
+    return __to_detail(chat_store.create_session(user))
 
 
 @router.get("/sessions/{session_id}", response_model=SessionDetail)
-def get_session(session_id: str):
+def get_session(session_id: str, user: CurrentUser):
     """
     Open a chat with its full history, to continue where the user left off.
 
@@ -102,15 +114,17 @@ def get_session(session_id: str):
 
     Parameters:
         session_id (str, required): The chat id.
+        user (str, required): Set by FastAPI from the login token.
 
     Returns:
-        SessionDetail: The chat and its messages. 404 when it does not exist.
+        SessionDetail: The chat and its messages. 404 when it does not exist or
+        belongs to another user.
     """
-    return __to_detail(__get_or_404(session_id))
+    return __to_detail(__get_or_404(session_id, user))
 
 
 @router.post("/sessions/{session_id}/messages", response_model=ReplyOut)
-def send_message(session_id: str, body: MessageIn):
+def send_message(session_id: str, body: MessageIn, user: CurrentUser):
     """
     Send a message in a chat. The question and the reply are saved to the chat.
 
@@ -120,12 +134,13 @@ def send_message(session_id: str, body: MessageIn):
         session_id (str, required): The chat id.
         body (MessageIn, required): {"message": "...", "provider": "Gemini", "model": "..."};
             provider and model are optional.
+        user (str, required): Set by FastAPI from the login token.
 
     Returns:
         ReplyOut: {"reply": "..."}. 400 for an unknown provider, 404 for an unknown chat,
         502 or 503 when the LLM fails.
     """
-    chat = __get_or_404(session_id)
+    chat = __get_or_404(session_id, user)
     provider, model = __resolve_model(body.provider, body.model)
     try:
         reply = "".join(assistant.stream_reply(chat.chat_memory, body.message, provider, model))
@@ -134,21 +149,22 @@ def send_message(session_id: str, body: MessageIn):
     except APIStatusError as error:
         raise HTTPException(502, f"The LLM server returned an error: {error.status_code}.") from error
 
-    chat_store.add_exchange(session_id, settings.default_user, body.message, reply)
+    chat_store.add_exchange(session_id, user, body.message, reply)
     return ReplyOut(reply=reply)
 
 
-def __get_or_404(session_id: str):
+def __get_or_404(session_id: str, user: str):
     """
     Load the user's chat, or stop with 404.
 
     Parameters:
         session_id (str, required): The chat id.
+        user (str, required): The logged-in user.
 
     Returns:
         ChatSession: The chat.
     """
-    chat = chat_store.get_session(session_id, settings.default_user)
+    chat = chat_store.get_session(session_id, user)
     if not chat:
         raise HTTPException(404, "Chat not found.")
     return chat

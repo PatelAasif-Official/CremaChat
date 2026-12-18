@@ -1,13 +1,13 @@
 [project]
 name = "cremachat"
-version = "0.1.0"
+version = "0.3.1"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi[standard]>=0.165.2",
     "gradio>=6.33.0",
     "openai>=3.65.0",
     "pydantic-settings>=2.16.4",
-    "pymysql>=1.2.4",
+    "pyjwt>=2.15.1",
     "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.55.0",
 ]

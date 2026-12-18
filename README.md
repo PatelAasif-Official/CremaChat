@@ -1,8 +1,8 @@
 # CremaChat
 
 CremaChat is an AI chat assistant built with FastAPI and Gradio. It is the stand-alone
-version of the CremaChat page in the Frappe app `crema`. Chats are saved in MySQL, and
-you can use a local model (Ollama) or a cloud model (Gemini, OpenAI, OpenRouter,
+version of the CremaChat page in the Frappe app `crema`. Chats are saved in a SQLite
+file, and you can use a local model (Ollama) or a cloud model (Gemini, OpenAI, OpenRouter,
 Anthropic).
 
 ## What it does
@@ -15,27 +15,29 @@ Anthropic).
   Click a chat to open it and continue it. A chat's title is its first message.
 - **New chat:** creates a new chat session in the database. If the open chat has no
   messages yet, it is used again, so empty chats do not pile up.
-- **Provider and model:** pick the provider and the model above the chat.
-  - A provider is listed when its API key is in `.env`. Ollama is always listed.
-  - The model list comes from the provider. You can also type a model name that is
-    not listed.
-  - Your browser remembers the last choice.
+- **Provider and model:** set in `.env`, not on the page (see [Settings](#settings)).
+  All users get the same model.
 - **Personality:** Crema is snarky and funny, like a clever friend who helps you while
   rolling their eyes.
   - It always gives the full, correct answer first, with one or two jokes at most.
   - It makes jokes about the situation, never about the user.
   - When the user is stressed or the topic is serious, it stops the jokes and is kind.
-- **History:** each chat is saved in MySQL, like the Crema Assistant DocType in Frappe.
+- **History:** each chat is saved in SQLite, like the Crema Assistant DocType in Frappe.
   With each new message, the model gets the last 20 messages (`MAX_HISTORY`).
 - **Look:** the page uses the `harsh8001/skymist` Gradio theme, and Gradio's footer is
   hidden.
-- **REST API** (`/api`, documented at `/docs`): list providers, create and open chats,
-  and send messages.
+- **Sign up, log in, log out:** each user has an account, and sees only their own
+  chats.
+  - The sign-up page (`/signup`) creates an account.
+  - The chat page shows a login page first, with a link to the sign-up page.
+  - The **Log out** button is in the list on the right, under your user name.
+  - The REST API uses JWT access tokens.
+- **REST API** (`/api`, documented at `/docs`): create an account, log in, list
+  providers, create and open chats, and send messages.
 
 ## Requirements
 
 - Python 3.12 or newer, and [uv](https://docs.astral.sh/uv/).
-- MariaDB or MySQL. The app creates its own database.
 - At least one LLM: [Ollama](https://ollama.com) running locally, or an API key for a
   cloud provider.
 - Internet on start, to download the theme. Without it, the app uses Gradio's Glass
@@ -47,7 +49,7 @@ Anthropic).
    ```bash
    uv sync
    ```
-2. Copy `.env.example` to `.env`, and set `MYSQL_PASS`.
+2. Copy `.env.example` to `.env`.
 3. Set up at least one LLM provider in `.env` (see [Settings](#settings)). For Ollama,
    start it and download a model:
    ```bash
@@ -60,10 +62,11 @@ Anthropic).
 uv run uvicorn crema_chat:app --reload --port 8100 --timeout-graceful-shutdown 3
 ```
 
-Open http://127.0.0.1:8100/chat.
+Open http://127.0.0.1:8100/chat. On the login page, click **Sign up** to create your
+account (or open http://127.0.0.1:8100/signup), then log in.
 
-- On the first start, the app creates the `crema_chat` database (utf8mb4) and the
-  `chat_sessions` table.
+- On the first start, the app creates the SQLite file `crema_chat.db` in the project
+  folder, and the `users` and `chat_sessions` tables in it.
 - `--timeout-graceful-shutdown 3` stops a reload from hanging while a chat tab is open.
 - Port 8100 keeps the app clear of the Frappe bench, which uses port 8000.
 - `--reload` restarts the server when a `.py` file changes. After you change `.env`,
@@ -71,38 +74,51 @@ Open http://127.0.0.1:8100/chat.
 
 ## Settings
 
-All settings are in `.env`. Only `MYSQL_PASS` is required.
+All settings are in `.env`. No setting is required.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `MYSQL_PASS` | (required) | The MySQL/MariaDB password. |
-| `MYSQL_USER` | `root` | The MySQL user. |
-| `MYSQL_HOST` | `127.0.0.1` | The MySQL server. |
-| `MYSQL_PORT` | `3306` | The MySQL port. |
-| `MYSQL_DB` | `crema_chat` | The database. It is created when it does not exist. |
+| `SQLITE_PATH` | `crema_chat.db` | The SQLite file with the chats. A relative path is inside the project folder. The file and its folder are created when they do not exist. |
 | `OLLAMA_BASE_URL` | `http://localhost:11434/v1` | The Ollama server. |
-| `OLLAMA_MODEL` | `llama3.2` | The Ollama model selected first. |
+| `OLLAMA_MODEL` | `llama3.2` | The Ollama model. |
 | `GEMINI_API_KEY` | (empty) | Turns on Gemini. `GOOGLE_API_KEY` also works. |
-| `GEMINI_MODEL` | (empty) | The Gemini model selected first. |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | (empty) | Turns on OpenAI, and its first model. |
-| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | (empty) | Turns on OpenRouter, and its first model. |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | (empty) | Turns on Anthropic, and its first model. |
-| `DEFAULT_PROVIDER` | `Ollama` | The provider selected in a new browser. |
+| `GEMINI_MODEL` | (empty) | The Gemini model. |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | (empty) | Turns on OpenAI, and its model. |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | (empty) | Turns on OpenRouter, and its model. |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | (empty) | Turns on Anthropic, and its model. |
+| `DEFAULT_PROVIDER` | `Ollama` | The provider that answers the chat page. |
 | `SYSTEM_PROMPT` | the Crema personality | Replaces the prompt in `backend/prompts.py`. |
 | `MAX_HISTORY` | `20` | How many earlier messages the model gets. |
-| `DEFAULT_USER` | `guest` | The owner of the chats while there is no login. |
+| `JWT_SECRET` | (random on each start) | Signs the login tokens. At least 32 characters; make one with `openssl rand -hex 32`. When it is empty, API tokens stop working each time the server restarts. |
+| `JWT_EXPIRE_MINUTES` | `1440` | How long a login token works. The default is one day. |
 
-When a provider's model setting is empty, the first model in its list is selected.
+The chat page uses `DEFAULT_PROVIDER` and that provider's model setting. A cloud
+provider needs both its API key and its model, for example `GEMINI_API_KEY` and
+`GEMINI_MODEL`. When `DEFAULT_PROVIDER` is not set up, the first provider that is set
+up answers: Ollama.
 
 ## Database
+
+The chats are in one SQLite file (`SQLITE_PATH`). SQLite is part of Python, so there is
+no database server to install. To back up the chats, stop the app and copy the file.
+To start with no chats, stop the app and delete the file and its `-wal` and `-shm`
+files.
+
+Table `users`:
+
+| Column | Type | Purpose |
+| --- | --- | --- |
+| `username` | text | The user name: 3 to 40 of `a-z 0-9 _ . -`. |
+| `password_hash` | text | The scrypt hash of the password, with its salt. The password itself is not stored. |
+| `created_at` | datetime | When the account was created. |
 
 Table `chat_sessions`:
 
 | Column | Type | Purpose |
 | --- | --- | --- |
-| `id` | varchar(64) | The chat id, for example `chat-3f9a…` |
-| `user` | varchar(140) | The owner. `guest` (`DEFAULT_USER`) until there is a login. |
-| `title` | varchar(140) | The first message, shortened. "New chat" until then. |
+| `id` | text | The chat id, for example `chat-3f9a…` |
+| `user` | text | The owner: a `username` from `users`. |
+| `title` | text | The first message, shortened. "New chat" until then. |
 | `session_started` | datetime | When the chat was created. |
 | `updated_at` | datetime | The time of the last message. The chat list is sorted by it. |
 | `chat_memory` | JSON | The messages: `[{"role": "user" or "assistant", "content": "..."}]` |
@@ -114,20 +130,44 @@ so a changed prompt applies to old chats too.
 
 | Method | Path | Does |
 | --- | --- | --- |
+| POST | `/api/auth/register` | Create an account. |
+| POST | `/api/auth/login` | Log in and get an access token. |
+| GET | `/api/auth/me` | The account of the token. |
 | GET | `/api/providers` | The providers set up in `.env`, with their default models. |
-| GET | `/api/sessions` | The chats, most recently used first. |
+| GET | `/api/sessions` | Your chats, most recently used first. |
 | POST | `/api/sessions` | Create a new chat. |
 | GET | `/api/sessions/{id}` | One chat with its messages. |
 | POST | `/api/sessions/{id}/messages` | Send a message and save it with the reply. |
 
-The body for a message is `{"message": "...", "provider": "Gemini", "model": "..."}`.
-`provider` and `model` are optional; without them, `DEFAULT_PROVIDER` and its first
-model answer. The response is `{"reply": "..."}`.
+All routes except `register` and `login` need the header
+`Authorization: Bearer <token>`. Without a valid token, the response is 401. A chat of
+another user gives 404.
 
-Example:
+### Log in
+
+`register` takes JSON: `{"username": "asif", "password": "..."}`. The password must have
+8 to 128 characters. A user name that is taken gives 409.
+
+`login` takes form fields, not JSON, as in the OAuth2 password flow:
+
+```bash
+curl -X POST http://127.0.0.1:8100/api/auth/login \
+  -d "username=asif" --data-urlencode "password=a long password"
+```
+
+The response is `{"access_token": "...", "token_type": "bearer", "expires_in": 86400}`.
+The token works for `JWT_EXPIRE_MINUTES`; after that, log in again. In `/docs`, the
+**Authorize** button logs in and adds the token to each request.
+
+### Send a message
+
+The body for a message is `{"message": "...", "provider": "Gemini", "model": "..."}`.
+`provider` and `model` are optional; without them, `DEFAULT_PROVIDER` and its model
+answer, as on the chat page. The response is `{"reply": "..."}`.
 
 ```bash
 curl -X POST http://127.0.0.1:8100/api/sessions/<id>/messages \
+  -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{"message": "Tell me a joke", "provider": "Ollama", "model": "llama3.2:latest"}'
 ```
@@ -135,16 +175,19 @@ curl -X POST http://127.0.0.1:8100/api/sessions/<id>/messages \
 ## Project layout
 
 ```
-crema_chat.py              FastAPI app: API under /api, Gradio page at /chat, theme
+crema_chat.py              FastAPI app: API under /api, Gradio pages at /chat and /signup, theme
 backend/config.py          Settings from .env
 backend/prompts.py         The assistant's personality (system prompt)
-backend/database.py        MySQL connection, the chat_sessions table, database setup
+backend/database.py        SQLite connection, the users and chat_sessions tables, database setup
+backend/security.py        Password hashes and JWT access tokens
+backend/user_store.py      Create users and check their passwords
+backend/auth_api.py        REST API routes for accounts and login
 backend/chat_store.py      Create, list, open and save chat sessions
-backend/providers.py       The LLM providers from .env, their clients and model lists
-backend/llm.py             Calls the selected model and streams the reply
-backend/api.py             REST API routes
+backend/providers.py       The LLM providers from .env, their clients and models
+backend/llm.py             Calls the model and streams the reply
+backend/api.py             REST API routes for chats
 frontend/crema_chat.py     The Gradio chat page and its styles
-frontend/model_picker.py   The Provider and Model dropdowns
+frontend/signup.py         The Gradio sign-up page
 ```
 
 ## Troubleshooting
@@ -153,15 +196,23 @@ frontend/model_picker.py   The Provider and Model dropdowns
 | --- | --- |
 | The page does not load. | The code has an error. Look at the uvicorn terminal for a traceback, fix the file, and save. |
 | "Cannot reach Ollama" | Ollama is not running. Start it, or check `OLLAMA_BASE_URL`. |
-| "… does not know this model" | The model name is wrong, or the model is not downloaded (`ollama pull <model>`). |
-| A provider is missing from the list | Its API key is not in `.env`, or the server was not restarted after the change. |
+| "… does not know this model" | The model name in `.env` is wrong, or the model is not downloaded (`ollama pull <model>`). |
+| The API gives 401 after a restart | `JWT_SECRET` is not set, so each start makes a new secret. Set it in `.env`, and log in again. |
+| The login page refuses the account | The account does not exist yet (click **Sign up**), or the user name has upper-case letters. |
+| "…_MODEL is not set in .env" | `DEFAULT_PROVIDER` is a cloud provider with no model. Set its model, for example `GEMINI_MODEL`. |
+| Another provider answers than the one in `DEFAULT_PROVIDER` | Its API key is not in `.env`, the name is spelled differently (`Ollama`, `Gemini`, `OpenAI`, `OpenRouter`, `Anthropic`), or the server was not restarted after the change. |
 | Warning: theme created for another Gradio version | The skymist theme was made for an older Gradio. It works, but some styles can differ. |
 
 ## Limits
 
-- There is no login yet, so all chats belong to `guest`. With Gradio login
-  (`auth=` in `gr.mount_gradio_app`), the page uses the logged-in user name. The REST
-  API still uses `guest`.
-- Keep the server on `127.0.0.1`. Anyone who can reach it can read the chats.
-- The app connects to MySQL as `root` by default. A separate MySQL user with access to
-  the `crema_chat` database only is safer.
+- Anyone who can reach the server can create an account, and then use your LLM API
+  keys. On a public server, limit who can reach `/signup` and `/api/auth/register`.
+- There is no route to change a password or delete an account.
+- A token cannot be cancelled before it expires. To cancel all tokens, change
+  `JWT_SECRET`.
+- Use HTTPS on a public server. With plain HTTP, passwords and tokens can be read on
+  the network.
+- SQLite is for one machine. Keep the file on a local disk, and do not share it
+  between two servers.
+- On a host without a permanent disk, the SQLite file is lost on each deploy or
+  restart, and the chats with it.

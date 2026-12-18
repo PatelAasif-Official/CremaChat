@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -14,19 +14,16 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     """
     CremaChat settings. Each field can be set in .env by its upper-case name,
-    for example MYSQL_PASS=... or GEMINI_API_KEY=.... Only MYSQL_PASS is required.
+    for example SQLITE_PATH=... or GEMINI_API_KEY=.... No setting is required.
     """
 
     model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
 
-    mysql_host: str = "127.0.0.1"
-    mysql_port: int = 3306
-    mysql_user: str = "root"
-    mysql_pass: str
-    mysql_db: str = "crema_chat"
+    # The SQLite file with the chats. A relative path is inside the project folder.
+    sqlite_path: Path = Path("crema_chat.db")
 
-    # LLM providers (see backend/providers.py). A provider is offered in the chat
-    # when its API key is set; Ollama runs locally and is always offered.
+    # LLM providers (see backend/providers.py). A provider is set up when its API
+    # key is set; Ollama runs locally and is always set up.
     ollama_base_url: str = "http://localhost:11434/v1"
     ollama_model: str = "llama3.2"
     # GOOGLE_API_KEY also works, as in the llm_engineering course.
@@ -38,7 +35,7 @@ class Settings(BaseSettings):
     openrouter_model: str = ""
     anthropic_api_key: str = ""
     anthropic_model: str = ""
-    # The provider selected when the user has not picked one yet.
+    # The provider that answers the chat page, with its <NAME>_MODEL.
     default_provider: str = "Ollama"
 
     # The snarky, humorous Crema personality; set SYSTEM_PROMPT in .env to replace it.
@@ -46,30 +43,46 @@ class Settings(BaseSettings):
     # How many earlier messages go to the model with each new message.
     max_history: int = 20
 
-    # The owner of chats when there is no login.
-    default_user: str = "guest"
+    # Signs the login tokens. Empty: a random secret for each start, so a restart
+    # logs everyone out of the API. Make one with: openssl rand -hex 32
+    jwt_secret: str = ""
+    # How long a login token works. Default: one day.
+    jwt_expire_minutes: int = 1440
 
-    def database_url(self, with_database: bool = True) -> URL:
+    @field_validator("jwt_secret")
+    @classmethod
+    def check_jwt_secret(cls, value: str) -> str:
         """
-        Build the SQLAlchemy URL for MySQL/MariaDB. URL.create escapes the password,
-        so special characters in it are safe.
+        Refuse a JWT_SECRET that is short enough to guess.
 
         Parameters:
-            with_database (bool, optional): Include the database name. False is used to
-                create the database itself. Default True.
+            value (str, required): JWT_SECRET from .env, or "".
 
         Returns:
-            URL: For example mysql+pymysql://root:***@127.0.0.1:3306/crema_chat?charset=utf8mb4
+            str: The same value.
         """
-        return URL.create(
-            "mysql+pymysql",
-            username=self.mysql_user,
-            password=self.mysql_pass,
-            host=self.mysql_host,
-            port=self.mysql_port,
-            database=self.mysql_db if with_database else None,
-            query={"charset": "utf8mb4"},
-        )
+        if value and len(value) < 32:
+            raise ValueError("JWT_SECRET must be at least 32 characters. Make one with: openssl rand -hex 32")
+        return value
+
+    def database_file(self) -> Path:
+        """
+        The full path of the SQLite file. A relative SQLITE_PATH is resolved against
+        the project folder, so the file is the same from any working directory.
+
+        Returns:
+            Path: For example /home/me/CremaChat/crema_chat.db
+        """
+        return (PROJECT_ROOT / self.sqlite_path).resolve()
+
+    def database_url(self) -> URL:
+        """
+        Build the SQLAlchemy URL for the SQLite file.
+
+        Returns:
+            URL: For example sqlite:////home/me/CremaChat/crema_chat.db
+        """
+        return URL.create("sqlite", database=str(self.database_file()))
 
 
 settings = Settings()

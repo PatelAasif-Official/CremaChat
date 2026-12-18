@@ -1,12 +1,12 @@
-"""The CremaChat page (Gradio): the chat, the model picker, and the user's chats on the right."""
+"""The CremaChat page (Gradio): the chat, and the user's chats on the right."""
 
 import gradio as gr
 from openai import APIConnectionError, APIStatusError
 
 from backend.chat_store import chat_store
-from backend.config import settings
 from backend.llm import assistant
-from frontend.model_picker import ModelPicker
+from backend.providers import registry
+from frontend import CHAT_PATH
 
 GREETING = """### ☕ Hi, I'm Crema.
 Freshly brewed, mildly sarcastic, and actually helpful.
@@ -23,23 +23,24 @@ footer { display: none !important; }
 class ChatPage:
     """
     Builds the page and handles its events. The database is the source of truth
-    for history: every handler reads the chat from MySQL, never from the browser.
+    for history: every handler reads the chat from SQLite, never from the browser.
     """
 
     def build(self) -> gr.Blocks:
         """
-        Build the page: the provider and model pickers and the chat in the middle,
-        New chat and the chat list on the right.
+        Build the page: the chat in the middle;
+        the account, Log out, New chat and the chat list on the right.
 
         Returns:
             gr.Blocks: The page, ready for gr.mount_gradio_app().
         """
-        picker = ModelPicker()
         with gr.Blocks(title="CremaChat", fill_height=True) as page:
             session_id = gr.State(None)
-            picker.render()
 
             with gr.Sidebar(label="Chats", position="right"):
+                account = gr.Markdown()
+                # Gradio's logout route removes the login cookie and shows the login page.
+                gr.Button("Log out", size="sm", link=f"{CHAT_PATH}/logout")
                 new_chat = gr.Button("New chat", variant="primary")
                 chat_list = gr.Radio(label="Chats", choices=[], elem_classes="chat-list")
 
@@ -56,16 +57,28 @@ class ChatPage:
                 autofocus=True,
             )
 
-            picker.wire(page)
+            page.load(self.show_account, outputs=account)
             page.load(self.open_last_chat, outputs=[session_id, chatbot, chat_list])
             new_chat.click(self.new_chat, inputs=session_id, outputs=[session_id, chatbot, chat_list])
             chat_list.input(self.open_chat, inputs=chat_list, outputs=[session_id, chatbot])
             message.submit(
                 self.send,
-                inputs=[message, session_id, picker.provider, picker.model],
+                inputs=[message, session_id],
                 outputs=[message, chatbot, session_id, chat_list],
             )
         return page
+
+    def show_account(self, request: gr.Request) -> str:
+        """
+        On page load, show who is logged in, above the Log out button.
+
+        Parameters:
+            request (gr.Request, required): Passed by Gradio; gives the logged-in user.
+
+        Returns:
+            str: Markdown, for example "Logged in as **asif**".
+        """
+        return f"Logged in as **{self.__user(request)}**"
 
     def open_last_chat(self, request: gr.Request):
         """
@@ -118,16 +131,15 @@ class ChatPage:
             return gr.skip(), gr.skip()
         return chat.id, chat.chat_memory
 
-    def send(self, message: str, session_id: str | None, provider: str, model: str, request: gr.Request):
+    def send(self, message: str, session_id: str | None, request: gr.Request):
         """
         Send the message, stream the reply into the chat, then save both to the chat
         session. The first message of a chat creates the session when none is open.
+        The provider and the model are the ones set in .env; the user cannot pick them.
 
         Parameters:
             message (str, required): The text box value.
             session_id (str | None, required): The open chat's id.
-            provider (str, required): The selected provider, for example "Gemini".
-            model (str, required): The selected or typed model id.
             request (gr.Request, required): Passed by Gradio; gives the logged-in user.
 
         Returns:
@@ -137,8 +149,10 @@ class ChatPage:
         if not question:
             yield gr.skip(), gr.skip(), gr.skip(), gr.skip()
             return
-        if not model:
-            gr.Warning("Pick a model first. I'm talented, not telepathic.")
+        try:
+            provider, model = registry.configured_model()
+        except LookupError as error:
+            gr.Warning(str(error))
             yield gr.skip(), gr.skip(), gr.skip(), gr.skip()
             return
 
@@ -184,7 +198,7 @@ class ChatPage:
 
     def __user(self, request: gr.Request) -> str:
         """
-        The logged-in Gradio user, or settings.default_user when there is no login.
+        The user who logged in on Gradio's login page (see crema_chat.py).
 
         Parameters:
             request (gr.Request, required): The current request.
@@ -192,7 +206,7 @@ class ChatPage:
         Returns:
             str: The user name that owns the chats.
         """
-        return (request and request.username) or settings.default_user
+        return request.username
 
     def __llm_error(self, error: Exception, provider: str) -> str:
         """
@@ -201,7 +215,7 @@ class ChatPage:
         Parameters:
             error (Exception, required): An openai APIConnectionError or APIStatusError,
                 or LookupError for an unknown provider.
-            provider (str, required): The selected provider.
+            provider (str, required): The provider from .env.
 
         Returns:
             str: The message to show.
@@ -211,7 +225,7 @@ class ChatPage:
         if isinstance(error, APIConnectionError):
             return f"Cannot reach {provider}. Is it running, and is its URL right in .env?"
         if error.status_code == 404:
-            return f"{provider} does not know this model. Pick another one."
+            return f"{provider} does not know this model. Check {provider.upper()}_MODEL in .env."
         return f"{provider} returned an error ({error.status_code}). Check its API key in .env."
 
 

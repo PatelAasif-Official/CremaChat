@@ -1,15 +1,14 @@
-"""MySQL/MariaDB connection, the ChatSession table, and database setup."""
+"""The SQLite connection, the ChatSession table, and database setup."""
 
-import re
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, String, create_engine, text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy import JSON, DateTime, String, create_engine, event, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from backend.config import settings
 
-# pool_pre_ping reconnects after MySQL drops idle connections (wait_timeout).
-engine = create_engine(settings.database_url(), pool_pre_ping=True, pool_recycle=3600)
+# timeout: how many seconds a write waits for another write to finish, before it fails.
+engine = create_engine(settings.database_url(), connect_args={"timeout": 15})
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 
@@ -34,37 +33,57 @@ class ChatSession(Base):
     chat_memory: Mapped[list] = mapped_column(JSON)
 
 
+class User(Base):
+    """
+    One account. The password is stored as a hash (see backend/security.py), and
+    chat_sessions.user holds the username of the chat's owner.
+    """
+
+    __tablename__ = "users"
+
+    username: Mapped[str] = mapped_column(String(40), primary_key=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 def setup_database() -> None:
     """
-    Create the database (utf8mb4) and the chat_sessions table when they do not
-    exist. Safe to run on every start.
+    Create the SQLite file's folder and the users and chat_sessions tables when they do not
+    exist. SQLite creates the file itself. Safe to run on every start.
 
     Returns:
         None
     """
-    __create_database()
+    settings.database_file().parent.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(engine)
 
 
-def __create_database() -> None:
+def lock_for_write(db: Session) -> None:
     """
-    Run CREATE DATABASE IF NOT EXISTS for settings.mysql_db.
+    Take SQLite's write lock now, as the first statement of a transaction. Use it
+    before a read that is followed by a write of the same row: SQLite has no
+    SELECT ... FOR UPDATE, so without this two writers can read the same old value.
+
+    Parameters:
+        db (Session, required): A session with no statement run yet.
 
     Returns:
         None
     """
-    # A database name cannot be a bound parameter, so allow only safe characters.
-    if not re.fullmatch(r"\w+", settings.mysql_db):
-        raise ValueError(f"MYSQL_DB must contain only letters, digits and _: {settings.mysql_db!r}")
+    db.execute(text("BEGIN IMMEDIATE"))
 
-    server = create_engine(settings.database_url(with_database=False))
-    try:
-        with server.begin() as connection:
-            connection.execute(
-                text(
-                    f"CREATE DATABASE IF NOT EXISTS `{settings.mysql_db}` "
-                    "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-                )
-            )
-    finally:
-        server.dispose()
+
+@event.listens_for(engine, "connect")
+def __use_wal(dbapi_connection, connection_record) -> None:
+    """
+    Turn on write-ahead logging for each new connection, so that reading the chat
+    list does not wait for a reply that is being saved.
+
+    Parameters:
+        dbapi_connection (sqlite3.Connection, required): The new connection.
+        connection_record (ConnectionPoolEntry, required): Passed by SQLAlchemy; not used.
+
+    Returns:
+        None
+    """
+    dbapi_connection.execute("PRAGMA journal_mode=WAL")
