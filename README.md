@@ -1,8 +1,8 @@
 # CremaChat
 
 CremaChat is an AI chat assistant built with FastAPI and Gradio. It is the stand-alone
-version of the CremaChat page in the Frappe app `crema`. Chats are saved in a SQLite
-file, and you can use a local model (Ollama) or a cloud model (Gemini, OpenAI, OpenRouter,
+version of the CremaChat page in the Frappe app `crema`. Accounts and chats are saved
+in a SQLite file or a PostgreSQL server, and you can use a local model (Ollama) or a cloud model (Gemini, OpenAI, OpenRouter,
 Anthropic).
 
 ## What it does
@@ -78,6 +78,7 @@ All settings are in `.env`. No setting is required.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
+| `DATABASE_URL` | (empty) | A PostgreSQL server for the accounts and chats: `postgresql://user:password@host/database?sslmode=require`. When it is empty, the SQLite file is used. |
 | `SQLITE_PATH` | `crema_chat.db` | The SQLite file with the chats. A relative path is inside the project folder. The file and its folder are created when they do not exist. |
 | `OLLAMA_BASE_URL` | `http://localhost:11434/v1` | The Ollama server. |
 | `OLLAMA_MODEL` | `llama3.2` | The Ollama model. |
@@ -99,10 +100,26 @@ up answers: Ollama.
 
 ## Database
 
-The chats are in one SQLite file (`SQLITE_PATH`). SQLite is part of Python, so there is
+By default, the accounts and chats are in one SQLite file (`SQLITE_PATH`). SQLite is part of Python, so there is
 no database server to install. To back up the chats, stop the app and copy the file.
 To start with no chats, stop the app and delete the file and its `-wal` and `-shm`
 files.
+
+### PostgreSQL
+
+On a host without a permanent disk, for example the Render free tier, the SQLite file
+is lost on each restart. Use a PostgreSQL server there:
+
+1. Create a database, for example a free one at [Neon](https://neon.tech), and copy
+   its connection string.
+2. Set `DATABASE_URL` to the connection string: in `.env` on your computer, or in the
+   environment variables of the host. Do not commit it; it contains the password.
+3. Start the app. It creates the `users` and `chat_sessions` tables.
+
+The app does not copy data between SQLite and PostgreSQL. A new database starts with
+no accounts and no chats.
+
+### Tables
 
 Table `users`:
 
@@ -178,7 +195,7 @@ curl -X POST http://127.0.0.1:8100/api/sessions/<id>/messages \
 crema_chat.py              FastAPI app: API under /api, Gradio pages at /chat and /signup, theme
 backend/config.py          Settings from .env
 backend/prompts.py         The assistant's personality (system prompt)
-backend/database.py        SQLite connection, the users and chat_sessions tables, database setup
+backend/database.py        Database connection, the users and chat_sessions tables, database setup
 backend/security.py        Password hashes and JWT access tokens
 backend/user_store.py      Create users and check their passwords
 backend/auth_api.py        REST API routes for accounts and login
@@ -215,4 +232,5 @@ frontend/signup.py         The Gradio sign-up page
 - SQLite is for one machine. Keep the file on a local disk, and do not share it
   between two servers.
 - On a host without a permanent disk, the SQLite file is lost on each deploy or
-  restart, and the chats with it.
+  restart, and the accounts and chats with it. Use `DATABASE_URL` there (see
+  [PostgreSQL](#postgresql)).

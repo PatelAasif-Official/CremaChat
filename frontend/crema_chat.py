@@ -23,7 +23,7 @@ footer { display: none !important; }
 class ChatPage:
     """
     Builds the page and handles its events. The database is the source of truth
-    for history: every handler reads the chat from SQLite, never from the browser.
+    for history: every handler reads the chat from the database, never from the browser.
     """
 
     def build(self) -> gr.Blocks:

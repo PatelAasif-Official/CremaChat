@@ -13,7 +13,7 @@ class UsernameTaken(Exception):
 
 
 class UserStore:
-    """The users table in SQLite. Passwords are stored as hashes only."""
+    """The users table in the database. Passwords are stored as hashes only."""
 
     def __init__(self) -> None:
         """

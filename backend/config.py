@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL
+from sqlalchemy import URL, make_url
 
 from backend.prompts import HYD_SNARKY_PROMPT
 
@@ -19,7 +19,11 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
 
-    # The SQLite file with the chats. A relative path is inside the project folder.
+    # A PostgreSQL server for the accounts and chats, for example from Neon:
+    # postgresql://user:password@host/database?sslmode=require
+    # Empty: the SQLite file below is used.
+    database_url: str = ""
+    # The SQLite file with the accounts and chats. A relative path is inside the project folder.
     sqlite_path: Path = Path("crema_chat.db")
 
     # LLM providers (see backend/providers.py). A provider is set up when its API
@@ -76,14 +80,23 @@ class Settings(BaseSettings):
         """
         return (PROJECT_ROOT / self.sqlite_path).resolve()
 
-    def database_url(self) -> URL:
+    def sqlalchemy_url(self) -> URL:
         """
-        Build the SQLAlchemy URL for the SQLite file.
+        The database SQLAlchemy connects to: the PostgreSQL server in DATABASE_URL, or
+        the SQLite file when DATABASE_URL is empty.
 
         Returns:
-            URL: For example sqlite:////home/me/CremaChat/crema_chat.db
+            URL: For example postgresql+psycopg://user:***@host/database?sslmode=require
+            or sqlite:////home/me/CremaChat/crema_chat.db
         """
-        return URL.create("sqlite", database=str(self.database_file()))
+        if not self.database_url:
+            return URL.create("sqlite", database=str(self.database_file()))
+
+        url = make_url(self.database_url)
+        # Hosts give "postgresql://" or "postgres://"; the installed driver is psycopg.
+        if url.get_backend_name() in ("postgresql", "postgres"):
+            url = url.set(drivername="postgresql+psycopg")
+        return url
 
 
 settings = Settings()

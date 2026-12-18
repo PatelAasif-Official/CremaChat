@@ -14,7 +14,7 @@ MAX_SESSIONS = 100
 
 class ChatStore:
     """
-    Chat sessions in SQLite, always scoped to one user, so a user only sees and
+    Chat sessions in the database, always scoped to one user, so a user only sees and
     changes their own chats. Like chat_memory.py in Crema, but with an explicit
     "new chat" record and a title.
     """
@@ -109,7 +109,7 @@ class ChatStore:
         with SessionLocal.begin() as db:
             # Two tabs on the same chat must not overwrite each other's messages.
             lock_for_write(db)
-            chat = db.get(ChatSession, session_id)
+            chat = db.get(ChatSession, session_id, with_for_update=True)
             if not chat or chat.user != user:
                 raise LookupError(f"Chat {session_id} not found")
 
