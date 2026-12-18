@@ -1,0 +1,31 @@
+# Render Blueprint: the CremaChat web service on the free plan.
+# In the Render dashboard: New > Blueprint, and select this repository.
+services:
+  - type: web
+    name: cremachat
+    runtime: python
+    plan: free
+    # Singapore is the region of the Neon database, so the database calls are fast.
+    region: singapore
+    # uv.lock in the repository turns on uv. --locked fails the build when uv.lock is old.
+    buildCommand: uv sync --locked --no-dev
+    # Render sends its traffic to 0.0.0.0:$PORT.
+    startCommand: uv run --no-sync uvicorn crema_chat:app --host 0.0.0.0 --port $PORT
+    # Render restarts the service when this page stops answering.
+    healthCheckPath: /docs
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12
+      - key: DEFAULT_PROVIDER
+        value: Gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      # Render makes a random secret once, and keeps it for each deploy.
+      - key: JWT_SECRET
+        generateValue: true
+      # sync: false: Render asks for these values when the Blueprint is created.
+      # They are secrets, so they are not in this file.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
