@@ -27,6 +27,8 @@ Anthropic).
     also when you write in English. Code and technical terms stay in English.
   - Your browser remembers the mode. It applies to the messages you send while it is
     on, in any chat.
+- **Provider and model:** the panel on the left shows the provider and the model
+  from `.env`, under the Hyderabadi mode box.
 - **History:** each chat is saved in SQLite, like the Crema Assistant DocType in Frappe.
   With each new message, the model gets the last 20 messages (`MAX_HISTORY`).
 - **Look:** the page uses the `harsh8001/skymist` Gradio theme, and Gradio's footer is

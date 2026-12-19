@@ -29,8 +29,9 @@ class ChatPage:
 
     def build(self) -> gr.Blocks:
         """
-        Build the page in three parts: the account, Log out and Hyderabadi mode on
-        the left; the chat in the middle; New chat and the chat list on the right.
+        Build the page in three parts: the account, Log out, Hyderabadi mode and
+        the provider and model on the left; the chat in the middle; New chat and the
+        chat list on the right.
 
         Returns:
             gr.Blocks: The page, ready for gr.mount_gradio_app().
@@ -48,6 +49,7 @@ class ChatPage:
                     label="Hyderabadi mode",
                     info="Crema replies in Hyderabadi, also when you write in English.",
                 )
+                model_info = gr.Markdown()
 
             with gr.Sidebar(label="Chats", position="right"):
                 new_chat = gr.Button("New chat", variant="primary")
@@ -67,6 +69,7 @@ class ChatPage:
             )
 
             page.load(self.show_account, outputs=account)
+            page.load(self.show_model, outputs=model_info)
             page.load(self.open_last_chat, outputs=[session_id, chatbot, chat_list])
             page.load(self.restore_mode, inputs=saved_mode, outputs=hyderabadi)
             hyderabadi.input(self.remember_mode, inputs=hyderabadi, outputs=saved_mode)
@@ -118,6 +121,20 @@ class ChatPage:
         if not account or account.full_name == username:
             return f"Logged in as **{username}**"
         return f"Logged in as **{account.full_name}** ({username})"
+
+    def show_model(self) -> str:
+        """
+        On page load, show the provider and the model from .env, so the user
+        knows what answers them.
+
+        Returns:
+            str: Markdown with the provider and the model, or the problem in .env.
+        """
+        try:
+            provider, model = registry.configured_model()
+        except LookupError as error:
+            return f"**Model:** {error}"
+        return f"**Provider:** {provider}\n\n**Model:** {model}"
 
     def open_last_chat(self, request: gr.Request):
         """
