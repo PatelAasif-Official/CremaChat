@@ -37,7 +37,7 @@ Anthropic).
   chats.
   - The sign-up page (`/signup`) creates an account: first name, last name
     (optional), user name and password.
-  - The chat page shows a login page first, with a link to the sign-up page.
+  - The chat page shows a login page first, with a **Sign up** button under **Login**.
   - The **Log out** button is in the panel on the left, under your name.
   - The REST API uses JWT access tokens.
 - **REST API** (`/api`, documented at `/docs`): create an account, log in, list

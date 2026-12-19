@@ -24,8 +24,33 @@ from frontend.signup import SIGNUP_CSS, signup_page
 # THEME = 'harsh8001/skymist'
 THEME = 'dreamdrop-art/New_Theme'
 # THEME = 'bencw/soft-no-dark-theme'
-# Shown as HTML on Gradio's login page.
-LOGIN_MESSAGE = f'Log in with your CremaChat account. No account yet? <a href="{SIGNUP_PATH}">Sign up</a>'
+# Shown as HTML on Gradio's login page. The page's CSS setting does not reach the login
+# page, so the style travels in the message. Gradio puts the message above the form;
+# "display: contents" and "order" move the Sign up button below the Login button.
+LOGIN_MESSAGE = f"""
+<span>Log in with your CremaChat account.</span>
+<a class="crema-signup" href="{SIGNUP_PATH}">Sign up</a>
+<style>
+p.auth {{ display: contents; }}
+a.crema-signup {{
+    order: 10;
+    display: block;
+    text-align: center;
+    text-decoration: none;
+    padding: var(--button-large-padding);
+    border: var(--button-border-width) solid var(--button-secondary-border-color);
+    border-radius: var(--button-large-radius);
+    background: var(--button-secondary-background-fill);
+    color: var(--button-secondary-text-color);
+    font-size: var(--button-large-text-size);
+    font-weight: var(--button-large-text-weight);
+}}
+a.crema-signup:hover {{
+    background: var(--button-secondary-background-fill-hover);
+    color: var(--button-secondary-text-color-hover);
+}}
+</style>
+"""
 logger = logging.getLogger(__name__)
 
 
