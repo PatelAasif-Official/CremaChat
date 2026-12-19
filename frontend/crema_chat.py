@@ -40,7 +40,7 @@ class ChatPage:
             # Kept in the browser's localStorage, so a reload keeps the mode.
             saved_mode = gr.BrowserState(False, storage_key="crema-chat-hyderabadi")
 
-            with gr.Sidebar(label="Account", position="left"):
+            with gr.Sidebar(label="Account", position="left", width=250):
                 account = gr.Markdown()
                 # Gradio's logout route removes the login cookie and shows the login page.
                 gr.Button("Log out", size="sm", link=f"{CHAT_PATH}/logout")
