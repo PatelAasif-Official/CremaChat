@@ -33,7 +33,7 @@ Anthropic).
   from `.env`, under the Hyderabadi mode box.
 - **History:** each chat is saved in SQLite, like the Crema Assistant DocType in Frappe.
   With each new message, the model gets the last 20 messages (`MAX_HISTORY`).
-- **Look:** the page uses the `harsh8001/skymist` Gradio theme, and Gradio's footer is
+- **Look:** the page uses the `gstaff/sketch` Gradio theme (`THEME` in `crema_chat.py`), with normal text sizes, and Gradio's footer is
   hidden.
 - **Sign up, log in, log out:** each user has an account, and sees only their own
   chats.
@@ -265,7 +265,7 @@ migrations/versions/       The migrations, in order
 | The login page refuses the account | The account does not exist yet (click **Sign up**), or the user name has upper-case letters. |
 | "…_MODEL is not set in .env" | `DEFAULT_PROVIDER` is a cloud provider with no model. Set its model, for example `GEMINI_MODEL`. |
 | Another provider answers than the one in `DEFAULT_PROVIDER` | Its API key is not in `.env`, the name is spelled differently (`Ollama`, `Gemini`, `OpenAI`, `OpenRouter`, `Anthropic`), or the server was not restarted after the change. |
-| Warning: theme created for another Gradio version | The skymist theme was made for an older Gradio. It works, but some styles can differ. |
+| Warning: theme created for another Gradio version | The theme was made for an older Gradio. It works, but some styles can differ. |
 
 ## Limits
 
