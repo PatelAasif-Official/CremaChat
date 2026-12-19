@@ -95,6 +95,8 @@ class ChatPage:
                 outputs=[session_id, chatbot, chat_list],
             )
             chat_list.input(self.open_chat, inputs=chat_list, outputs=[session_id, chatbot, hyderabadi])
+            # The bin button above the chat: Gradio empties the chat on the page itself.
+            chatbot.clear(self.delete_chat, inputs=session_id, outputs=[session_id, chat_list])
             message.submit(
                 self.send,
                 inputs=[message, session_id, hyderabadi],
@@ -200,6 +202,23 @@ class ChatPage:
             gr.Warning("This chat no longer exists. It has left the building.")
             return gr.skip(), gr.skip(), gr.skip()
         return chat.id, chat.chat_memory, chat.hyderabadi
+
+    def delete_chat(self, session_id: str | None, request: gr.Request):
+        """
+        The bin button above the chat: delete the open chat from the database too,
+        not only from the page. No chat is open afterwards.
+
+        Parameters:
+            session_id (str | None, required): The open chat's id.
+            request (gr.Request, required): Passed by Gradio; gives the logged-in user.
+
+        Returns:
+            tuple: (None as the chat id, the chat list without the chat).
+        """
+        user = self.__user(request)
+        if session_id:
+            chat_store.delete_session(session_id, user)
+        return None, self.__chat_list(user, None)
 
     def send(self, message: str, session_id: str | None, hyderabadi: bool, request: gr.Request):
         """

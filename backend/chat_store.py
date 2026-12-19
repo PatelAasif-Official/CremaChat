@@ -111,6 +111,25 @@ class ChatStore:
             chat.hyderabadi = hyderabadi
         return True
 
+    def delete_session(self, session_id: str, user: str) -> bool:
+        """
+        Delete one chat with all its messages. It cannot be undone.
+
+        Parameters:
+            session_id (str, required): The chat id.
+            user (str, required): The owner.
+
+        Returns:
+            bool: False when the chat does not exist or belongs to another user.
+        """
+        with SessionLocal.begin() as db:
+            lock_for_write(db)
+            chat = db.get(ChatSession, session_id, with_for_update=True)
+            if not chat or chat.user != user:
+                return False
+            db.delete(chat)
+        return True
+
     def add_exchange(
         self, session_id: str, user: str, question: str, answer: str, hyderabadi: bool | None = None
     ) -> ChatSession:

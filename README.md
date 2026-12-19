@@ -15,6 +15,8 @@ Anthropic).
   Click a chat to open it and continue it. A chat's title is its first message.
 - **New chat:** creates a new chat session in the database. If the open chat has no
   messages yet, it is used again, so empty chats do not pile up.
+- **Delete a chat:** the bin button above the chat deletes the open chat from the
+  database, with all its messages. It cannot be undone.
 - **Provider and model:** set in `.env`, not on the page (see [Settings](#settings)).
   All users get the same model.
 - **Personality:** Crema is snarky and funny, like a clever friend who helps you while
