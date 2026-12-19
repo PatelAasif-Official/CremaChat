@@ -35,8 +35,8 @@ Anthropic).
   hidden.
 - **Sign up, log in, log out:** each user has an account, and sees only their own
   chats.
-  - The sign-up page (`/signup`) creates an account: first name, last name
-    (optional), user name and password.
+  - The sign-up page (`/signup`) creates an account: first name, last name,
+    user name and password.
   - The chat page shows a login page first, with a **Sign up** button under **Login**.
   - The **Log out** button is in the panel on the left, under your name.
   - The REST API uses JWT access tokens.
@@ -165,7 +165,7 @@ Table `users`:
 | `password_hash` | text | The scrypt hash of the password, with its salt. The password itself is not stored. |
 | `created_at` | datetime | When the account was created. |
 | `first_name` | text | The first name. Empty for accounts from before version 0.4.0. |
-| `last_name` | text | The last name. Can be empty. |
+| `last_name` | text | The last name. Empty only for accounts made before the names were added. |
 
 Table `chat_sessions`:
 
@@ -202,7 +202,7 @@ another user gives 404.
 
 `register` takes JSON:
 `{"first_name": "Asif", "last_name": "Patel", "username": "asif", "password": "..."}`.
-`last_name` is optional. The password must have 8 to 128 characters. A user name that
+`first_name` and `last_name` are required. The password must have 8 to 128 characters. A user name that
 is taken gives 409.
 
 `login` takes form fields, not JSON, as in the OAuth2 password flow:

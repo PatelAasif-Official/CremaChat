@@ -22,7 +22,7 @@ class RegisterIn(BaseModel):
     # strip_whitespace: spaces around a name are removed before its length is checked.
     # The password is not stripped; it can start or end with a space.
     first_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
-    last_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] = ""
+    last_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
     username: str = Field(pattern=r"^[a-z0-9_.-]{3,40}$", description="3 to 40 of: a-z 0-9 _ . -")
     password: str = Field(min_length=8, max_length=128)
 
@@ -75,7 +75,7 @@ def register(body: RegisterIn):
     Parameters:
         body (RegisterIn, required): {"first_name": "Asif", "last_name": "Patel",
             "username": "asif", "password": "..."}.
-            first_name: 1 to 60 characters; last_name: optional, at most 60;
+            first_name: 1 to 60 characters; last_name: 1 to 60 characters;
             username: 3 to 40 of a-z 0-9 _ . -; password: 8 to 128 characters.
 
     Returns:

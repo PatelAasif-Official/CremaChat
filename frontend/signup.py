@@ -15,7 +15,7 @@ PASSWORD_RULE = "8 to 128 characters"
 # What to tell the user for each field of RegisterIn that is wrong, in the order of the form.
 FIELD_PROBLEMS = {
     "first_name": "First name: 1 to 60 characters.",
-    "last_name": "Last name: at most 60 characters.",
+    "last_name": "Last name: 1 to 60 characters.",
     "username": f"User name: {USERNAME_RULE}.",
     "password": f"Password: {PASSWORD_RULE}.",
 }
@@ -46,7 +46,7 @@ class SignupPage:
                 gr.Markdown(SIGNUP_INTRO)
                 with gr.Row():
                     first_name = gr.Textbox(label="First name", max_length=60, autofocus=True)
-                    last_name = gr.Textbox(label="Last name", info="Optional", max_length=60)
+                    last_name = gr.Textbox(label="Last name", max_length=60)
                 username = gr.Textbox(label="User name", info=USERNAME_RULE, max_length=40)
                 password = gr.Textbox(label="Password", info=PASSWORD_RULE, type="password", max_length=128)
                 confirm = gr.Textbox(label="Password again", type="password", max_length=128)
@@ -69,7 +69,7 @@ class SignupPage:
 
         Parameters:
             first_name (str, required): The first name box.
-            last_name (str, required): The last name box; can be empty.
+            last_name (str, required): The last name box.
             username (str, required): The user name box.
             password (str, required): The password box.
             confirm (str, required): The second password box.
