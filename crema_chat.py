@@ -51,6 +51,7 @@ a.crema-signup:hover {{
 }}
 </style>
 """
+TEXT_SIZE_NAMES = ("xxs", "xs", "sm", "md", "lg", "xl", "xxl")
 logger = logging.getLogger(__name__)
 
 
@@ -87,17 +88,35 @@ def home():
 
 def load_theme() -> gr.themes.ThemeClass:
     """
-    The skymist theme from the Hugging Face Hub. It is downloaded on start, so when
-    the Hub cannot be reached, the app starts with Gradio's Glass theme instead.
+    The theme named in THEME, from the Hugging Face Hub, with Gradio's normal text
+    sizes. It is downloaded on start, so when the Hub cannot be reached, the app
+    starts with Gradio's Glass theme instead.
 
     Returns:
-        gr.themes.ThemeClass: The skymist theme, or the Glass theme.
+        gr.themes.ThemeClass: The Hub theme, or the Glass theme.
     """
     try:
-        return gr.Theme.from_hub(THEME)
+        return __use_normal_text_sizes(gr.Theme.from_hub(THEME))
     except Exception as error:  # noqa: BLE001 - any download failure must not stop the app
         logger.warning("Theme %s could not be loaded (%s); using the default theme.", THEME, error)
         return gr.themes.Glass()
+
+
+def __use_normal_text_sizes(theme: gr.themes.ThemeClass) -> gr.themes.ThemeClass:
+    """
+    Set the theme's text sizes to Gradio's medium scale (14 px body text). Some Hub
+    themes, for example gstaff/sketch, use the large scale (16 px), and the page
+    then looks zoomed in.
+
+    Parameters:
+        theme (gr.themes.ThemeClass, required): The theme from the Hub.
+
+    Returns:
+        gr.themes.ThemeClass: The same theme, with the medium text sizes.
+    """
+    for size in TEXT_SIZE_NAMES:
+        setattr(theme, f"text_{size}", getattr(gr.themes.sizes.text_md, size))
+    return theme
 
 
 theme = load_theme()
