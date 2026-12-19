@@ -22,6 +22,11 @@ Anthropic).
   - It always gives the full, correct answer first, with one or two jokes at most.
   - It makes jokes about the situation, never about the user.
   - When the user is stressed or the topic is serious, it stops the jokes and is kind.
+- **Hyderabadi mode:** a box in the list on the right, under **Log out**.
+  - When it is on, Crema replies in Hyderabadi (Deccani Hindi-Urdu in Roman letters),
+    also when you write in English. Code and technical terms stay in English.
+  - Your browser remembers the mode. It applies to the messages you send while it is
+    on, in any chat.
 - **History:** each chat is saved in SQLite, like the Crema Assistant DocType in Frappe.
   With each new message, the model gets the last 20 messages (`MAX_HISTORY`).
 - **Look:** the page uses the `harsh8001/skymist` Gradio theme, and Gradio's footer is
@@ -90,7 +95,7 @@ All settings are in `.env`. No setting is required.
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | (empty) | Turns on OpenRouter, and its model. |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | (empty) | Turns on Anthropic, and its model. |
 | `DEFAULT_PROVIDER` | `Ollama` | The provider that answers the chat page. |
-| `SYSTEM_PROMPT` | the Crema personality | Replaces the prompt in `backend/prompts.py`. |
+| `SYSTEM_PROMPT` | the Crema personality | Replaces `SNARKY_PROMPT` from `backend/prompts.py`. Hyderabadi mode always uses `HYD_SNARKY_PROMPT`. |
 | `MAX_HISTORY` | `20` | How many earlier messages the model gets. |
 | `JWT_SECRET` | (random on each start) | Signs the login tokens. At least 32 characters; make one with `openssl rand -hex 32`. When it is empty, API tokens stop working each time the server restarts. |
 | `JWT_EXPIRE_MINUTES` | `1440` | How long a login token works. The default is one day. |
@@ -227,7 +232,7 @@ curl -X POST http://127.0.0.1:8100/api/sessions/<id>/messages \
 ```
 crema_chat.py              FastAPI app: API under /api, Gradio pages at /chat and /signup, theme
 backend/config.py          Settings from .env
-backend/prompts.py         The assistant's personality (system prompt)
+backend/prompts.py         The assistant's personality: the normal and the Hyderabadi system prompt
 backend/database.py        Database connection, the users and chat_sessions tables, database setup
 backend/security.py        Password hashes and JWT access tokens
 backend/user_store.py      Create users and check their passwords

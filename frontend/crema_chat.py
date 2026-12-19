@@ -30,18 +30,24 @@ class ChatPage:
     def build(self) -> gr.Blocks:
         """
         Build the page: the chat in the middle;
-        the account, Log out, New chat and the chat list on the right.
+        the account, Log out, Hyderabadi mode, New chat and the chat list on the right.
 
         Returns:
             gr.Blocks: The page, ready for gr.mount_gradio_app().
         """
         with gr.Blocks(title="CremaChat", fill_height=True) as page:
             session_id = gr.State(None)
+            # Kept in the browser's localStorage, so a reload keeps the mode.
+            saved_mode = gr.BrowserState(False, storage_key="crema-chat-hyderabadi")
 
             with gr.Sidebar(label="Chats", position="right"):
                 account = gr.Markdown()
                 # Gradio's logout route removes the login cookie and shows the login page.
                 gr.Button("Log out", size="sm", link=f"{CHAT_PATH}/logout")
+                hyderabadi = gr.Checkbox(
+                    label="Hyderabadi mode",
+                    info="Crema replies in Hyderabadi, also when you write in English.",
+                )
                 new_chat = gr.Button("New chat", variant="primary")
                 chat_list = gr.Radio(label="Chats", choices=[], elem_classes="chat-list")
 
@@ -60,14 +66,40 @@ class ChatPage:
 
             page.load(self.show_account, outputs=account)
             page.load(self.open_last_chat, outputs=[session_id, chatbot, chat_list])
+            page.load(self.restore_mode, inputs=saved_mode, outputs=hyderabadi)
+            hyderabadi.input(self.remember_mode, inputs=hyderabadi, outputs=saved_mode)
             new_chat.click(self.new_chat, inputs=session_id, outputs=[session_id, chatbot, chat_list])
             chat_list.input(self.open_chat, inputs=chat_list, outputs=[session_id, chatbot])
             message.submit(
                 self.send,
-                inputs=[message, session_id],
+                inputs=[message, session_id, hyderabadi],
                 outputs=[message, chatbot, session_id, chat_list],
             )
         return page
+
+    def restore_mode(self, saved: bool | None) -> bool:
+        """
+        On page load, set the Hyderabadi mode box to what the browser remembers.
+
+        Parameters:
+            saved (bool | None, required): The value from the browser; None in a new browser.
+
+        Returns:
+            bool: True when Hyderabadi mode was on.
+        """
+        return bool(saved)
+
+    def remember_mode(self, hyderabadi: bool) -> bool:
+        """
+        Save the Hyderabadi mode in the browser when the user changes it.
+
+        Parameters:
+            hyderabadi (bool, required): The Hyderabadi mode box.
+
+        Returns:
+            bool: The same value, for gr.BrowserState.
+        """
+        return bool(hyderabadi)
 
     def show_account(self, request: gr.Request) -> str:
         """
@@ -136,7 +168,7 @@ class ChatPage:
             return gr.skip(), gr.skip()
         return chat.id, chat.chat_memory
 
-    def send(self, message: str, session_id: str | None, request: gr.Request):
+    def send(self, message: str, session_id: str | None, hyderabadi: bool, request: gr.Request):
         """
         Send the message, stream the reply into the chat, then save both to the chat
         session. The first message of a chat creates the session when none is open.
@@ -145,6 +177,7 @@ class ChatPage:
         Parameters:
             message (str, required): The text box value.
             session_id (str | None, required): The open chat's id.
+            hyderabadi (bool, required): The Hyderabadi mode box.
             request (gr.Request, required): Passed by Gradio; gives the logged-in user.
 
         Returns:
@@ -169,7 +202,7 @@ class ChatPage:
 
         reply = ""
         try:
-            for piece in assistant.stream_reply(chat.chat_memory, question, provider, model):
+            for piece in assistant.stream_reply(chat.chat_memory, question, provider, model, hyderabadi):
                 reply += piece
                 shown = [*shown[:-1], {"role": "assistant", "content": reply}]
                 yield gr.skip(), shown, gr.skip(), gr.skip()

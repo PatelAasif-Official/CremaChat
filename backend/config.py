@@ -6,7 +6,7 @@ from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
 
-from backend.prompts import HYD_SNARKY_PROMPT, SNARKY_PROMPT
+from backend.prompts import SNARKY_PROMPT
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -42,8 +42,8 @@ class Settings(BaseSettings):
     # The provider that answers the chat page, with its <NAME>_MODEL.
     default_provider: str = "Ollama"
 
-    # The Crema personality; set SYSTEM_PROMPT in .env to replace it. HYD_SNARKY_PROMPT is
-    # here for testing; to go back, use SNARKY_PROMPT from backend/prompts.py.
+    # The Crema personality; set SYSTEM_PROMPT in .env to replace it. Hyderabadi mode
+    # on the chat page uses HYD_SNARKY_PROMPT instead (see backend/llm.py).
     system_prompt: str = SNARKY_PROMPT
     # How many earlier messages go to the model with each new message.
     max_history: int = 20
