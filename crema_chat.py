@@ -22,7 +22,7 @@ from frontend.signup import SIGNUP_CSS, signup_page
 
 # THEME = 'harsh8001/skymist'
 # THEME = 'harsh8001/skymist'
-THEME = 'dreamdrop-art/New_Theme'
+THEME = 'gstaff/sketch'
 # THEME = 'bencw/soft-no-dark-theme'
 # Shown as HTML on Gradio's login page. The page's CSS setting does not reach the login
 # page, so the style travels in the message. Gradio puts the message above the form;

@@ -13,26 +13,19 @@ GREETING = """### ☕ Hi, I'm Crema.
 Freshly brewed, mildly sarcastic, and actually helpful.
 What are we fixing, writing or overthinking today?"""
 
-LEFT_PANEL_WIDTH = 250
+LEFT_PANEL_WIDTH = 320
 RIGHT_PANEL_WIDTH = 320
 
-# Room for the arrow that opens and closes a panel; it hangs outside the panel.
-PANEL_ARROW_ROOM = 30
-
 # Show the chat list as a vertical list, one chat per line, and hide Gradio's footer.
-# Gradio keeps one --overlap-amount for both panels, so with two widths one side gets
-# the wrong room. Set the room on each side from that panel's own width instead: the
-# chat then fills the space between the open panels, whatever their widths are.
+# Gradio keeps one --overlap-amount for both panels, and the right panel sets it last,
+# so the chat would leave room for a 320 px panel on the left too. Take the difference off.
 CHAT_CSS = f"""
 .chat-list .wrap {{ flex-direction: column; align-items: stretch; }}
 .chat-list label {{ width: 100%; }}
 footer {{ display: none !important; }}
 @media (min-width: 769px) {{
     .sidebar-parent:has(.sidebar.open:not(.right)) {{
-        padding-left: {LEFT_PANEL_WIDTH + PANEL_ARROW_ROOM}px !important;
-    }}
-    .sidebar-parent:has(.sidebar.open.right) {{
-        padding-right: {RIGHT_PANEL_WIDTH + PANEL_ARROW_ROOM}px !important;
+        padding-left: max(0px, calc(var(--overlap-amount) - {RIGHT_PANEL_WIDTH - LEFT_PANEL_WIDTH}px)) !important;
     }}
 }}
 """
@@ -61,8 +54,7 @@ class ChatPage:
         Returns:
             gr.Blocks: The page, ready for gr.mount_gradio_app().
         """
-        # fill_width: the page spans the whole window, so the CSS paddings are exact.
-        with gr.Blocks(title="CremaChat", fill_height=True, fill_width=True) as page:
+        with gr.Blocks(title="CremaChat", fill_height=True) as page:
             session_id = gr.State(None)
             # Kept in the browser's localStorage, so a reload keeps the mode.
             saved_mode = gr.BrowserState(False, storage_key="crema-chat-hyderabadi")
