@@ -13,11 +13,21 @@ GREETING = """### ☕ Hi, I'm Crema.
 Freshly brewed, mildly sarcastic, and actually helpful.
 What are we fixing, writing or overthinking today?"""
 
+LEFT_PANEL_WIDTH = 250
+RIGHT_PANEL_WIDTH = 320
+
 # Show the chat list as a vertical list, one chat per line, and hide Gradio's footer.
-CHAT_CSS = """
-.chat-list .wrap { flex-direction: column; align-items: stretch; }
-.chat-list label { width: 100%; }
-footer { display: none !important; }
+# Gradio keeps one --overlap-amount for both panels, and the right panel sets it last,
+# so the chat would leave room for a 320 px panel on the left too. Take the difference off.
+CHAT_CSS = f"""
+.chat-list .wrap {{ flex-direction: column; align-items: stretch; }}
+.chat-list label {{ width: 100%; }}
+footer {{ display: none !important; }}
+@media (min-width: 769px) {{
+    .sidebar-parent:has(.sidebar.open:not(.right)) {{
+        padding-left: max(0px, calc(var(--overlap-amount) - {RIGHT_PANEL_WIDTH - LEFT_PANEL_WIDTH}px)) !important;
+    }}
+}}
 """
 
 # On a phone the panels cover the chat, so close both on page load; the arrows open them.
@@ -49,7 +59,7 @@ class ChatPage:
             # Kept in the browser's localStorage, so a reload keeps the mode.
             saved_mode = gr.BrowserState(False, storage_key="crema-chat-hyderabadi")
 
-            with gr.Sidebar(label="Account", position="left", width=250):
+            with gr.Sidebar(label="Account", position="left", width=LEFT_PANEL_WIDTH):
                 account = gr.Markdown()
                 # Gradio's logout route removes the login cookie and shows the login page.
                 gr.Button("Log out", size="sm", link=f"{CHAT_PATH}/logout")
@@ -59,7 +69,7 @@ class ChatPage:
                 )
                 model_info = gr.Markdown()
 
-            with gr.Sidebar(label="Chats", position="right"):
+            with gr.Sidebar(label="Chats", position="right", width=RIGHT_PANEL_WIDTH):
                 new_chat = gr.Button("New chat", variant="primary")
                 chat_list = gr.Radio(label="Chats", choices=[], elem_classes="chat-list")
 
