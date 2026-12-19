@@ -20,6 +20,14 @@ CHAT_CSS = """
 footer { display: none !important; }
 """
 
+# On a phone the panels cover the chat, so close both on page load; the arrows open them.
+CLOSE_PANELS_ON_PHONE = """
+() => {
+    if (!window.matchMedia("(max-width: 768px)").matches) return;
+    document.querySelectorAll(".sidebar.open .toggle-button").forEach((button) => button.click());
+}
+"""
+
 
 class ChatPage:
     """
@@ -68,6 +76,7 @@ class ChatPage:
                 autofocus=True,
             )
 
+            page.load(None, js=CLOSE_PANELS_ON_PHONE)
             page.load(self.show_account, outputs=account)
             page.load(self.show_model, outputs=model_info)
             page.load(self.open_last_chat, outputs=[session_id, chatbot, chat_list])
