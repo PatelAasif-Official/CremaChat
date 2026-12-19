@@ -22,7 +22,7 @@ Anthropic).
   - It always gives the full, correct answer first, with one or two jokes at most.
   - It makes jokes about the situation, never about the user.
   - When the user is stressed or the topic is serious, it stops the jokes and is kind.
-- **Hyderabadi mode:** a box in the list on the right, under **Log out**.
+- **Hyderabadi mode:** a box in the panel on the left, under **Log out**.
   - When it is on, Crema replies in Hyderabadi (Deccani Hindi-Urdu in Roman letters),
     also when you write in English. Code and technical terms stay in English.
   - Your browser remembers the mode. It applies to the messages you send while it is
@@ -36,7 +36,7 @@ Anthropic).
   - The sign-up page (`/signup`) creates an account: first name, last name
     (optional), user name and password.
   - The chat page shows a login page first, with a link to the sign-up page.
-  - The **Log out** button is in the list on the right, under your name.
+  - The **Log out** button is in the panel on the left, under your name.
   - The REST API uses JWT access tokens.
 - **REST API** (`/api`, documented at `/docs`): create an account, log in, list
   providers, create and open chats, and send messages.

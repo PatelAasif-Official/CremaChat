@@ -1,4 +1,4 @@
-"""The CremaChat page (Gradio): the chat, and the user's chats on the right."""
+"""The CremaChat page (Gradio): the account on the left, the chat, and the chats on the right."""
 
 import gradio as gr
 from openai import APIConnectionError, APIStatusError
@@ -29,8 +29,8 @@ class ChatPage:
 
     def build(self) -> gr.Blocks:
         """
-        Build the page: the chat in the middle;
-        the account, Log out, Hyderabadi mode, New chat and the chat list on the right.
+        Build the page in three parts: the account, Log out and Hyderabadi mode on
+        the left; the chat in the middle; New chat and the chat list on the right.
 
         Returns:
             gr.Blocks: The page, ready for gr.mount_gradio_app().
@@ -40,7 +40,7 @@ class ChatPage:
             # Kept in the browser's localStorage, so a reload keeps the mode.
             saved_mode = gr.BrowserState(False, storage_key="crema-chat-hyderabadi")
 
-            with gr.Sidebar(label="Chats", position="right"):
+            with gr.Sidebar(label="Account", position="left"):
                 account = gr.Markdown()
                 # Gradio's logout route removes the login cookie and shows the login page.
                 gr.Button("Log out", size="sm", link=f"{CHAT_PATH}/logout")
@@ -48,6 +48,8 @@ class ChatPage:
                     label="Hyderabadi mode",
                     info="Crema replies in Hyderabadi, also when you write in English.",
                 )
+
+            with gr.Sidebar(label="Chats", position="right"):
                 new_chat = gr.Button("New chat", variant="primary")
                 chat_list = gr.Radio(label="Chats", choices=[], elem_classes="chat-list")
 
