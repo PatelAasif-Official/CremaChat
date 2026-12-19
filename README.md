@@ -25,8 +25,8 @@ Anthropic).
 - **Hyderabadi mode:** a box in the panel on the left, under **Log out**.
   - When it is on, Crema replies in Hyderabadi (Deccani Hindi-Urdu in Roman letters),
     also when you write in English. Code and technical terms stay in English.
-  - Your browser remembers the mode. It applies to the messages you send while it is
-    on, in any chat.
+  - Each chat remembers the mode you set last in it (column `hyderabadi`), on any
+    device. A new chat starts with the mode the box shows.
 - **Provider and model:** the panel on the left shows the provider and the model
   from `.env`, under the Hyderabadi mode box.
 - **History:** each chat is saved in SQLite, like the Crema Assistant DocType in Frappe.
@@ -143,6 +143,7 @@ them, and keeps the number of the last one in the table `alembic_version`.
 | --- | --- |
 | `0001_create_tables.py` | Creates `users` and `chat_sessions`, when they do not exist. |
 | `0002_add_user_names.py` | Adds `first_name` and `last_name` to `users`. |
+| `0003_add_chat_hyderabadi.py` | Adds `hyderabadi` to `chat_sessions`. |
 
 To change a table:
 
@@ -177,6 +178,7 @@ Table `chat_sessions`:
 | `session_started` | datetime | When the chat was created. |
 | `updated_at` | datetime | The time of the last message. The chat list is sorted by it. |
 | `chat_memory` | JSON | The messages: `[{"role": "user" or "assistant", "content": "..."}]` |
+| `hyderabadi` | boolean | The Hyderabadi mode set last in this chat. Off for chats from before version 0.5.0. |
 
 The system prompt is not saved in the chat. It is added each time the model is called,
 so a changed prompt applies to old chats too.

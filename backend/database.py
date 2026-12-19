@@ -4,7 +4,7 @@ from datetime import datetime
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import JSON, DateTime, Engine, String, create_engine, event, text
+from sqlalchemy import JSON, Boolean, DateTime, Engine, String, create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from backend.config import PROJECT_ROOT, settings
@@ -74,6 +74,8 @@ class ChatSession(Base):
     session_started: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     chat_memory: Mapped[list] = mapped_column(JSON)
+    # The Hyderabadi mode the user set last in this chat.
+    hyderabadi: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class User(Base):

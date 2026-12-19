@@ -19,12 +19,13 @@ class ChatStore:
     "new chat" record and a title.
     """
 
-    def create_session(self, user: str) -> ChatSession:
+    def create_session(self, user: str, hyderabadi: bool = False) -> ChatSession:
         """
         Create an empty chat session.
 
         Parameters:
             user (str, required): The owner.
+            hyderabadi (bool, optional): The chat's Hyderabadi mode. Default False.
 
         Returns:
             ChatSession: The new record, with no messages yet.
@@ -37,6 +38,7 @@ class ChatStore:
             session_started=now,
             updated_at=now,
             chat_memory=[],
+            hyderabadi=hyderabadi,
         )
         with SessionLocal.begin() as db:
             db.add(chat)
@@ -89,7 +91,29 @@ class ChatStore:
         sessions = self.list_sessions(user)
         return sessions[0] if sessions else None
 
-    def add_exchange(self, session_id: str, user: str, question: str, answer: str) -> ChatSession:
+    def set_hyderabadi(self, session_id: str, user: str, hyderabadi: bool) -> bool:
+        """
+        Save the chat's Hyderabadi mode, so the chat opens with it next time.
+
+        Parameters:
+            session_id (str, required): The chat id.
+            user (str, required): The owner.
+            hyderabadi (bool, required): The new mode.
+
+        Returns:
+            bool: False when the chat does not exist or belongs to another user.
+        """
+        with SessionLocal.begin() as db:
+            lock_for_write(db)
+            chat = db.get(ChatSession, session_id, with_for_update=True)
+            if not chat or chat.user != user:
+                return False
+            chat.hyderabadi = hyderabadi
+        return True
+
+    def add_exchange(
+        self, session_id: str, user: str, question: str, answer: str, hyderabadi: bool | None = None
+    ) -> ChatSession:
         """
         Save one question and its answer to the chat. The first question becomes
         the chat's title.
@@ -99,6 +123,8 @@ class ChatStore:
             user (str, required): The owner.
             question (str, required): The user's message.
             answer (str, required): The assistant's reply.
+            hyderabadi (bool | None, optional): The mode the reply was made in; saved on
+                the chat. Default None, which keeps the chat's mode.
 
         Returns:
             ChatSession: The updated chat.
@@ -121,6 +147,8 @@ class ChatStore:
             ]
             if chat.title == NEW_CHAT_TITLE:
                 chat.title = self.__make_title(question)
+            if hyderabadi is not None:
+                chat.hyderabadi = hyderabadi
             chat.updated_at = datetime.now()
         return chat
 

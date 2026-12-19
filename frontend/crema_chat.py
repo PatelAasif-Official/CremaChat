@@ -56,8 +56,6 @@ class ChatPage:
         """
         with gr.Blocks(title="CremaChat", fill_height=True) as page:
             session_id = gr.State(None)
-            # Kept in the browser's localStorage, so a reload keeps the mode.
-            saved_mode = gr.BrowserState(False, storage_key="crema-chat-hyderabadi")
 
             with gr.Sidebar(label="Account", position="left", width=LEFT_PANEL_WIDTH):
                 account = gr.Markdown()
@@ -89,11 +87,14 @@ class ChatPage:
             page.load(None, js=CLOSE_PANELS_ON_PHONE)
             page.load(self.show_account, outputs=account)
             page.load(self.show_model, outputs=model_info)
-            page.load(self.open_last_chat, outputs=[session_id, chatbot, chat_list])
-            page.load(self.restore_mode, inputs=saved_mode, outputs=hyderabadi)
-            hyderabadi.input(self.remember_mode, inputs=hyderabadi, outputs=saved_mode)
-            new_chat.click(self.new_chat, inputs=session_id, outputs=[session_id, chatbot, chat_list])
-            chat_list.input(self.open_chat, inputs=chat_list, outputs=[session_id, chatbot])
+            page.load(self.open_last_chat, outputs=[session_id, chatbot, chat_list, hyderabadi])
+            hyderabadi.input(self.remember_mode, inputs=[hyderabadi, session_id])
+            new_chat.click(
+                self.new_chat,
+                inputs=[session_id, hyderabadi],
+                outputs=[session_id, chatbot, chat_list],
+            )
+            chat_list.input(self.open_chat, inputs=chat_list, outputs=[session_id, chatbot, hyderabadi])
             message.submit(
                 self.send,
                 inputs=[message, session_id, hyderabadi],
@@ -101,29 +102,21 @@ class ChatPage:
             )
         return page
 
-    def restore_mode(self, saved: bool | None) -> bool:
+    def remember_mode(self, hyderabadi: bool, session_id: str | None, request: gr.Request) -> None:
         """
-        On page load, set the Hyderabadi mode box to what the browser remembers.
-
-        Parameters:
-            saved (bool | None, required): The value from the browser; None in a new browser.
-
-        Returns:
-            bool: True when Hyderabadi mode was on.
-        """
-        return bool(saved)
-
-    def remember_mode(self, hyderabadi: bool) -> bool:
-        """
-        Save the Hyderabadi mode in the browser when the user changes it.
+        Save the Hyderabadi mode on the open chat when the user changes it, so the
+        chat opens with it next time. With no chat open, send() saves it.
 
         Parameters:
             hyderabadi (bool, required): The Hyderabadi mode box.
+            session_id (str | None, required): The open chat's id.
+            request (gr.Request, required): Passed by Gradio; gives the logged-in user.
 
         Returns:
-            bool: The same value, for gr.BrowserState.
+            None
         """
-        return bool(hyderabadi)
+        if session_id:
+            chat_store.set_hyderabadi(session_id, self.__user(request), bool(hyderabadi))
 
     def show_account(self, request: gr.Request) -> str:
         """
@@ -164,21 +157,23 @@ class ChatPage:
             request (gr.Request, required): Passed by Gradio; gives the logged-in user.
 
         Returns:
-            tuple: (chat id or None, its messages, the chat list).
+            tuple: (chat id or None, its messages, the chat list, its Hyderabadi mode).
         """
         user = self.__user(request)
         chat = chat_store.latest_session(user)
         if not chat:
-            return None, [], self.__chat_list(user, None)
-        return chat.id, chat.chat_memory, self.__chat_list(user, chat.id)
+            return None, [], self.__chat_list(user, None), False
+        return chat.id, chat.chat_memory, self.__chat_list(user, chat.id), chat.hyderabadi
 
-    def new_chat(self, current_id: str | None, request: gr.Request):
+    def new_chat(self, current_id: str | None, hyderabadi: bool, request: gr.Request):
         """
         Start a new chat: creates a new record in chat_sessions. When the open chat
         has no messages yet, it is reused, so clicking twice does not leave empty chats.
+        The new chat starts with the mode the box shows.
 
         Parameters:
             current_id (str | None, required): The open chat's id.
+            hyderabadi (bool, required): The Hyderabadi mode box.
             request (gr.Request, required): Passed by Gradio; gives the logged-in user.
 
         Returns:
@@ -186,25 +181,25 @@ class ChatPage:
         """
         user = self.__user(request)
         current = chat_store.get_session(current_id, user) if current_id else None
-        chat = current if current and not current.chat_memory else chat_store.create_session(user)
+        chat = current if current and not current.chat_memory else chat_store.create_session(user, bool(hyderabadi))
         return chat.id, [], self.__chat_list(user, chat.id)
 
     def open_chat(self, selected_id: str, request: gr.Request):
         """
-        Open a chat from the list, with its full history.
+        Open a chat from the list, with its full history and its Hyderabadi mode.
 
         Parameters:
             selected_id (str, required): The chat clicked in the list.
             request (gr.Request, required): Passed by Gradio; gives the logged-in user.
 
         Returns:
-            tuple: (chat id, its messages).
+            tuple: (chat id, its messages, its Hyderabadi mode).
         """
         chat = chat_store.get_session(selected_id, self.__user(request))
         if not chat:
             gr.Warning("This chat no longer exists. It has left the building.")
-            return gr.skip(), gr.skip()
-        return chat.id, chat.chat_memory
+            return gr.skip(), gr.skip(), gr.skip()
+        return chat.id, chat.chat_memory, chat.hyderabadi
 
     def send(self, message: str, session_id: str | None, hyderabadi: bool, request: gr.Request):
         """
@@ -234,7 +229,7 @@ class ChatPage:
 
         user = self.__user(request)
         chat = chat_store.get_session(session_id, user) if session_id else None
-        chat = chat or chat_store.create_session(user)
+        chat = chat or chat_store.create_session(user, bool(hyderabadi))
         shown = [*chat.chat_memory, {"role": "user", "content": question}, {"role": "assistant", "content": ""}]
         yield "", shown, chat.id, gr.skip()
 
@@ -255,7 +250,7 @@ class ChatPage:
             yield message, chat.chat_memory, gr.skip(), gr.skip()
             return
 
-        chat_store.add_exchange(chat.id, user, question, reply)
+        chat_store.add_exchange(chat.id, user, question, reply, bool(hyderabadi))
         yield gr.skip(), shown, gr.skip(), self.__chat_list(user, chat.id)
 
     def __chat_list(self, user: str, selected_id: str | None) -> gr.Radio:
